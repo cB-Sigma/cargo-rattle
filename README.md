@@ -24,8 +24,10 @@ tested with, about 900 MB, and checks it against a SHA-256 pinned in the script.
 read the script, and upstream's warnings, before you trust it.
 
 ```sh
+git clone https://github.com/cB-Sigma/cargo-rattle
+cd cargo-rattle
 sh tools/install-toolchain.sh
-cargo install --path .
+cargo install cargo-rattle    # or `cargo install --path .` for this checkout
 cargo rattle doctor
 cd examples/adder-demo
 cargo run
