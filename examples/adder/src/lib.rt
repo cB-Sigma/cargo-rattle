@@ -19,3 +19,12 @@ pub fn add(a: u32, b: u32) -> u32
 pub extern "C" fn adder_add(a: u32, b: u32) -> u32 {
     if a > u32::MAX - b { u32::MAX } else { add(a, b) }
 }
+
+/// Adds two numbers whose sum fits. Foreign code can't prove that it does, so its wrapper is `unsafe`.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_add_exact(a: u32, b: u32) -> u32
+    requires { a + b < 2 ^ 32 }
+    ensures { result ≡ a + b }
+{
+    add(a, b)
+}

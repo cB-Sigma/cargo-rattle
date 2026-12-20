@@ -1,5 +1,6 @@
 //! `cargo rattle`: use Rattle libraries from Cargo projects.
 
+mod bindings;
 mod steps;
 mod toolchain;
 
@@ -15,7 +16,8 @@ Usage: cargo rattle <command>
 
 Commands:
   build [OPTION]... CRATE_DIR
-            Check a Rattle library crate's proofs and build it into lib<name>.so
+            Check a Rattle library crate's proofs, build it into lib<name>.so, and
+            write Rust bindings for its exports into <name>.rs
   doctor    Check that this machine and its Rattle toolchain can be used
   help      Print this text
 
@@ -93,7 +95,10 @@ fn build(args: &[String]) -> Result<(), String> {
     } else {
         eprintln!("result: BUILT WITHOUT PROOFS. `{}` has no guarantees.", built.name);
     }
-    eprintln!("wrote {}", built.library.display());
+    for skipped in &built.skipped {
+        eprintln!("warning: no binding for `{}`: {}", skipped.name, skipped.reason);
+    }
+    eprintln!("wrote {} and {}", built.library.display(), built.bindings.display());
     Ok(())
 }
 

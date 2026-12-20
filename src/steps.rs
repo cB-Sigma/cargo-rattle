@@ -4,6 +4,7 @@
 //! that names its exported functions, have the system's linker make an *image* of that, and let the
 //! compiler add the Rattle code to the image.
 
+use crate::bindings;
 use crate::toolchain::Toolchain;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,10 @@ pub struct Request {
 pub struct Built {
     pub name: String,
     pub library: PathBuf,
+    /// Rust source with a wrapper for each export, for `include!`.
+    pub bindings: PathBuf,
+    /// The exports that have no wrapper, and why.
+    pub skipped: Vec<bindings::Skipped>,
     pub proved: bool,
 }
 
@@ -78,7 +83,18 @@ pub fn build(toolchain: &Toolchain, request: &Request) -> Result<Built, String> 
     link.extend(objects);
     step(link)?;
 
-    Ok(Built { name, library, proved: request.proved })
+    let mut found = bindings::Found::default();
+    for file in source_files(&crate_dir.join("src"))? {
+        let source = fs::read_to_string(&file).map_err(|error| format!("can't read {}: {error}", file.display()))?;
+        let more = bindings::scan(&source);
+        found.exports.extend(more.exports);
+        found.skipped.extend(more.skipped);
+    }
+    let bindings = out_dir.join(format!("{name}.rs"));
+    fs::write(&bindings, bindings::render(&name, request.proved, &found.exports))
+        .map_err(|error| format!("can't write {}: {error}", bindings.display()))?;
+
+    Ok(Built { name, library, bindings, skipped: found.skipped, proved: request.proved })
 }
 
 /// The crate's AnTT files as the theorem step takes them, in the way of rattleup's `rattle-run`.
@@ -106,8 +122,16 @@ fn add_files(extra: &mut Vec<String>, option: &str, folder: &Path, prefix: &str)
     Ok(())
 }
 
-/// Every `.antt` file below a folder, sorted. A folder that doesn't exist has none.
 fn antt_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    files_with(folder, &["antt"])
+}
+
+fn source_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    files_with(folder, &["rt", "rs"])
+}
+
+/// Every file below a folder with one of these extensions, sorted. A folder that doesn't exist has none.
+fn files_with(folder: &Path, extensions: &[&str]) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(next) = pending.pop() {
@@ -116,7 +140,7 @@ fn antt_files(folder: &Path) -> Result<Vec<PathBuf>, String> {
             let path = entry.map_err(|error| error.to_string())?.path();
             if path.is_dir() {
                 pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "antt") {
+            } else if path.extension().and_then(|it| it.to_str()).is_some_and(|it| extensions.contains(&it)) {
                 found.push(path);
             }
         }

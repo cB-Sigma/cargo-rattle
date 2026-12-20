@@ -3,7 +3,8 @@
 Use verified [Rattle](https://github.com/anthropics/rattle) libraries from Rust and Cargo.
 
 **Status: first milestone works.** `cargo rattle build` checks a Rattle library crate's proofs and builds it
-into a shared object, and the example in this repository calls it from a program that `cargo run` starts.
+into a shared object, writes Rust bindings for its exports, and the example in this repository calls it from
+a program that `cargo run` starts.
 It has been run only against the unofficial prebuilt compiler from
 [rattleup](https://github.com/mikamika06/rattleup), at upstream commit `3237c1496`. Unofficial, and not
 affiliated with or endorsed by Anthropic.
@@ -30,18 +31,19 @@ cargo run
 ```
 2 + 3 = 5
 u32::MAX + 7 saturates to 4294967295
+40 + 2 = 42
 ```
 
-[`examples/adder`](examples/adder) is a Rattle crate with one contract and one exported function.
+[`examples/adder`](examples/adder) is a Rattle crate with contracts and two exported functions.
 [`examples/adder-demo`](examples/adder-demo) is a Cargo package whose build script runs
-`cargo-rattle build --cargo`, which proves the crate, builds `libadder.so` and prints the lines that tell
-Cargo how to link it. If a proof fails, the build fails and prints Rattle's counterexample.
+`cargo-rattle build --cargo`, which proves the crate, builds `libadder.so`, writes `adder.rs` and prints the
+lines that tell Cargo how to link it. The demo takes the bindings with `include!`. If a proof fails, the build fails and prints Rattle's counterexample.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `cargo rattle build CRATE_DIR` | Check the crate's proofs, then build `lib<name>.so` into `target/rattle` |
+| `cargo rattle build CRATE_DIR` | Check the crate's proofs, then write `lib<name>.so` and `<name>.rs` into `target/rattle` |
 | `cargo rattle doctor` | Check the machine, the toolchain, `cc` and `rustc` |
 
 Options of `build`: `--out-dir DIR`, `--name NAME`, `--unproved` (check no proofs), `--cargo` (print the
@@ -59,18 +61,46 @@ Under Bazel that is `rattle_exports` and `rattle_join`. `cargo rattle build` run
 4. `cc -shared` links that object into an *image*, with `-z nodelete`, as upstream requires.
 5. `link --image` adds the Rattle code to the image. The result is `lib<name>.so`, which Rust links as usual.
 
+## Bindings
+
+`build` reads the crate's source and writes a Rust function for each `pub extern "C" fn` that has
+`#[unsafe(no_mangle)]` or `#[unsafe(export_name = "..")]`.
+
+- **Safe wrapper:** the export has no `requires` clause, and takes and returns only numbers and `bool`s.
+- **`unsafe` wrapper:** the export has a `requires` clause, or takes or returns a raw pointer to a number.
+  Nothing checks that a Rust caller meets the clause, so it is the caller's to uphold. The wrapper's docs
+  quote the clause under `# Safety`.
+- **No wrapper:** any other signature, such as a struct or a reference. `build` prints a warning for each.
+
+Each wrapper's docs also quote the `ensures` clauses, and say whether this build proved them.
+
+```rust
+/// # Safety
+///
+/// The caller has to meet the Rattle contract's `requires`, which nothing checks here:
+///
+/// a + b < 2 ^ 32
+///
+/// The Rattle contract's `ensures`, which Rattle proved:
+///
+/// result ≡ a + b
+pub unsafe fn adder_add_exact(a: u32, b: u32) -> u32 { .. }
+```
+
+The source is read as text, not parsed by the compiler. An export that a macro writes isn't found.
+
 ## Limits today
 
 - One crate that depends only on the standard library. No dependencies between Rattle crates yet.
-- Bindings are written by hand, as an `extern "C"` block. Nothing generates them yet.
+- Bindings cover numbers, `bool`s and raw pointers to them. No structs, references, slices or callbacks.
 - Dev builds only, with no `-O3`.
 - A library that uses `std` has to mark a `#[global_allocator]`, as the example does.
 - The shared object is found through an rpath to Cargo's build folder, so the program isn't relocatable.
 
 ## Next
 
-- Generate safe Rust wrappers from the crate's `extern "C"` exports, with each contract in the docs.
-- Check a wrapper's `requires` clauses at run time where they can be decided.
+- Check a wrapper's `requires` clauses at run time where they can be decided, so that it can be safe.
+- Bindings for `#[repr(C)]` structs, slices and references.
 - Dependencies between Rattle crates, and release builds.
 
 ## What a proof still covers

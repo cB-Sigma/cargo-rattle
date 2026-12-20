@@ -28,7 +28,7 @@ fn the_demo_runs_what_rattle_proved() {
         .output()
         .unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "2 + 3 = 5\nu32::MAX + 7 saturates to 4294967295\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "2 + 3 = 5\nu32::MAX + 7 saturates to 4294967295\n40 + 2 = 42\n");
 }
 
 #[test]
@@ -41,6 +41,7 @@ fn a_crate_whose_proof_fails_is_not_built() {
     fs::copy(adder.join("proofs/Lib.antt"), broken.join("proofs/Lib.antt")).unwrap();
     let source = fs::read_to_string(adder.join("src/lib.rt")).unwrap();
     let guard = "if a > u32::MAX - b { u32::MAX } else { add(a, b) }";
+    // Without the guard, nothing shows that the sum fits.
     assert!(source.contains(guard));
     fs::write(broken.join("src/lib.rt"), source.replace(guard, "add(a, b)")).unwrap();
 
