@@ -28,3 +28,21 @@ pub extern "C" fn adder_add_exact(a: u32, b: u32) -> u32
 {
     add(a, b)
 }
+
+/// Adds up a slice, wrapping around on overflow. A slice crosses to C as its address and its length.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_sum(values: &[u32]) -> u64 {
+    let mut sum = 0u64;
+    for value in values {
+        sum = sum.wrapping_add(*value as u64);
+    }
+    sum
+}
+
+/// Doubles each number in place, wrapping around on overflow.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_double_all(values: &mut [u32]) {
+    for value in values {
+        *value = value.wrapping_mul(2);
+    }
+}

@@ -3,8 +3,8 @@
 //! This reads the crate's source as text. It finds each `pub extern "C" fn` that has
 //! `#[unsafe(no_mangle)]` or `#[unsafe(export_name = "..")]`, and writes a Rust function for it.
 //!
-//! - An export with no `requires` clause, which takes and returns only numbers and `bool`s, gets a safe
-//!   wrapper.
+//! - An export with no `requires` clause, which takes numbers, `bool`s and slices of them and returns a
+//!   number, a `bool` or nothing, gets a safe wrapper. A slice crosses as C's two: its address and its length.
 //! - An export with a `requires` clause, or one that takes or returns a raw pointer, gets an `unsafe`
 //!   wrapper, since nothing checks that a Rust caller meets the clause. The clause is in its docs.
 //! - Any other export is left out, and reported.
@@ -133,7 +133,7 @@ fn signature(rest: &str) -> Result<Signature, String> {
         if name.is_empty() || !name.chars().all(|it| it.is_alphanumeric() || it == '_') {
             return Err(format!("the parameter `{}` is a pattern", param.trim()));
         }
-        params.push((name.to_owned(), supported(kind)?));
+        params.push((name.to_owned(), supported_param(kind)?));
     }
 
     let mut rest = rest[close + 1..].trim_start();
@@ -202,6 +202,25 @@ fn supported(kind: &str) -> Result<String, String> {
     }
 }
 
+/// A parameter can also be a slice of numbers or `bool`s.
+fn supported_param(kind: &str) -> Result<String, String> {
+    let spaced = kind.split_whitespace().collect::<Vec<_>>().join(" ");
+    match slice_of(&spaced) {
+        Some((_, element)) if SCALARS.contains(&element) => Ok(spaced),
+        _ => supported(kind),
+    }
+}
+
+/// Whether a slice is `&mut`, and its element's type, for a type written `&[T]` or `&mut [T]`.
+fn slice_of(kind: &str) -> Option<(bool, &str)> {
+    let (mutable, rest) = match kind.strip_prefix("&mut ") {
+        Some(rest) => (true, rest),
+        None => (false, kind.strip_prefix('&')?),
+    };
+    let element = rest.trim().strip_prefix('[')?.strip_suffix(']')?;
+    Some((mutable, element.trim()))
+}
+
 /// The index of the bracket that closes the one at the start of `text`.
 fn matching(text: &str, open: char, close: char) -> Option<usize> {
     let mut depth = 0;
@@ -263,7 +282,7 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
             out,
             "        pub fn {}({}){};",
             export.symbol,
-            params(export),
+            raw_params(export),
             result(export)
         )
         .unwrap();
@@ -314,11 +333,6 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
             .unwrap();
             clauses(&mut out, &export.ensures);
         }
-        let names: Vec<_> = export
-            .params
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
         let keyword = if is_unsafe { "unsafe " } else { "" };
         writeln!(
             out,
@@ -332,7 +346,7 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
             out,
             "    unsafe {{ {crate_name}_raw::{}({}) }}\n}}",
             export.symbol,
-            names.join(", ")
+            arguments(export)
         )
         .unwrap();
     }
@@ -354,6 +368,31 @@ fn params(export: &Export) -> String {
         .map(|(name, kind)| format!("{name}: {kind}"))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// The parameters as C has them, where a slice is two.
+fn raw_params(export: &Export) -> String {
+    let each = export
+        .params
+        .iter()
+        .map(|(name, kind)| match slice_of(kind) {
+            Some((true, element)) => format!("{name}_ptr: *mut {element}, {name}_len: usize"),
+            Some((false, element)) => format!("{name}_ptr: *const {element}, {name}_len: usize"),
+            None => format!("{name}: {kind}"),
+        });
+    each.collect::<Vec<_>>().join(", ")
+}
+
+fn arguments(export: &Export) -> String {
+    let each = export
+        .params
+        .iter()
+        .map(|(name, kind)| match slice_of(kind) {
+            Some((true, _)) => format!("{name}.as_mut_ptr(), {name}.len()"),
+            Some((false, _)) => format!("{name}.as_ptr(), {name}.len()"),
+            None => name.clone(),
+        });
+    each.collect::<Vec<_>>().join(", ")
 }
 
 fn result(export: &Export) -> String {
@@ -393,6 +432,9 @@ pub extern "C" fn exact(a: u32, b: u32) -> u32
 #[unsafe(no_mangle)]
 pub extern "C" fn fill(to: *mut u8, count: usize) { }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn checksum(bytes: &[u8], out: &mut [u32]) -> u64 { 0 }
+
 // Not exported, so not bound.
 pub extern "C" fn callback(a: u32) -> u32 { a }
 
@@ -412,7 +454,10 @@ unsafe extern "C" {
     fn finds_exports_with_their_clauses() {
         let found = scan(SOURCE);
         let symbols: Vec<_> = found.exports.iter().map(|it| it.symbol.as_str()).collect();
-        assert_eq!(symbols, ["adder_add", "adder_add_exact", "fill"]);
+        assert_eq!(
+            symbols,
+            ["adder_add", "adder_add_exact", "fill", "checksum"]
+        );
 
         let plain = &found.exports[0];
         assert_eq!(plain.docs, ["Adds, and saturates."]);
@@ -446,8 +491,27 @@ unsafe extern "C" {
         assert!(text.contains("pub unsafe fn adder_add_exact(a: u32, b: u32) -> u32 {"));
         assert!(text.contains("pub unsafe fn fill(to: *mut u8, count: usize) {"));
         assert!(text.contains("/// a + b < 2 ^ 32"));
+        assert!(text.contains("pub fn checksum(bytes_ptr: *const u8, bytes_len: usize, out_ptr: *mut u32, out_len: usize) -> u64;"));
+        assert!(text.contains("pub fn checksum(bytes: &[u8], out: &mut [u32]) -> u64 {"));
+        assert!(text.contains(
+            "adder_raw::checksum(bytes.as_ptr(), bytes.len(), out.as_mut_ptr(), out.len())"
+        ));
         assert!(text.contains("which Rattle proved"));
         assert!(render("adder", false, &scan(SOURCE).exports).contains("NOT proved in this build"));
+    }
+
+    #[test]
+    fn a_slice_is_only_a_parameter() {
+        let result = "#[unsafe(no_mangle)]\npub extern \"C\" fn tail(a: &[u8]) -> &[u8] { a }\n";
+        assert_eq!(
+            scan(result).skipped[0].reason,
+            "the type `&[u8]` isn't supported yet"
+        );
+        let text = "#[unsafe(no_mangle)]\npub extern \"C\" fn length(a: &[Text]) -> usize { 0 }\n";
+        assert_eq!(
+            scan(text).skipped[0].reason,
+            "the type `&[Text]` isn't supported yet"
+        );
     }
 
     #[test]

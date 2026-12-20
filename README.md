@@ -35,9 +35,12 @@ cargo run
 2 + 3 = 5
 u32::MAX + 7 saturates to 4294967295
 40 + 2 = 42
+sum of [1, 2, 3, 4294967295] = 4294967301
+sum of nothing = 0
+doubled = [2, 4, 6, 4294967294]
 ```
 
-[`examples/adder`](examples/adder) is a Rattle crate with contracts and two exported functions.
+[`examples/adder`](examples/adder) is a Rattle crate with contracts and four exported functions.
 [`examples/adder-demo`](examples/adder-demo) is a Cargo package whose build script runs
 `cargo-rattle build --cargo`, which proves the crate, builds `libadder.so`, writes `adder.rs` and prints the
 lines that tell Cargo how to link it. The demo takes the bindings with `include!`. If a proof fails, the build fails and prints Rattle's counterexample.
@@ -69,11 +72,14 @@ Under Bazel that is `rattle_exports` and `rattle_join`. `cargo rattle build` run
 `build` reads the crate's source and writes a Rust function for each `pub extern "C" fn` that has
 `#[unsafe(no_mangle)]` or `#[unsafe(export_name = "..")]`.
 
-- **Safe wrapper:** the export has no `requires` clause, and takes and returns only numbers and `bool`s.
+- **Safe wrapper:** the export has no `requires` clause, takes numbers, `bool`s and slices of them
+  (`&[u8]`, `&mut [u32]`), and returns a number, a `bool` or nothing. A slice crosses as its address and
+  its length, as Rattle passes one to C.
 - **`unsafe` wrapper:** the export has a `requires` clause, or takes or returns a raw pointer to a number.
   Nothing checks that a Rust caller meets the clause, so it is the caller's to uphold. The wrapper's docs
   quote the clause under `# Safety`.
-- **No wrapper:** any other signature, such as a struct or a reference. `build` prints a warning for each.
+- **No wrapper:** any other signature, such as a struct, a `&str` or a returned slice. `build` prints a
+  warning for each.
 
 Each wrapper's docs also quote the `ensures` clauses, and say whether this build proved them.
 
@@ -95,7 +101,8 @@ The source is read as text, not parsed by the compiler. An export that a macro w
 ## Limits today
 
 - One crate that depends only on the standard library. No dependencies between Rattle crates yet.
-- Bindings cover numbers, `bool`s and raw pointers to them. No structs, references, slices or callbacks.
+- Bindings cover numbers, `bool`s, slices of them, and raw pointers to them. No structs, strings,
+  returned slices or callbacks.
 - Dev builds only, with no `-O3`.
 - A library that uses `std` has to mark a `#[global_allocator]`, as the example does.
 - The shared object is found through an rpath to Cargo's build folder, so the program isn't relocatable.
@@ -103,7 +110,7 @@ The source is read as text, not parsed by the compiler. An export that a macro w
 ## Next
 
 - Check a wrapper's `requires` clauses at run time where they can be decided, so that it can be safe.
-- Bindings for `#[repr(C)]` structs, slices and references.
+- Bindings for `#[repr(C)]` structs, and a way to return bytes.
 - Dependencies between Rattle crates, and release builds.
 
 ## What a proof still covers

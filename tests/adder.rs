@@ -38,10 +38,15 @@ fn the_demo_runs_what_rattle_proved() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "2 + 3 = 5\nu32::MAX + 7 saturates to 4294967295\n40 + 2 = 42\n"
-    );
+    let expected = "\
+2 + 3 = 5
+u32::MAX + 7 saturates to 4294967295
+40 + 2 = 42
+sum of [1, 2, 3, 4294967295] = 4294967301
+sum of nothing = 0
+doubled = [2, 4, 6, 4294967294]
+";
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }
 
 #[test]
