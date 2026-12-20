@@ -19,9 +19,12 @@ for untrusted input, into a Rust program that already exists. cargo-rattle aims 
 ## Try it
 
 You need x86-64 Linux with AVX2, a C compiler, Rust, and a Rattle toolchain in `~/.rattle` or `$RATTLE_HOME`,
-in the layout that rattleup installs.
+in the layout that rattleup installs. `tools/install-toolchain.sh` downloads the release that cargo-rattle is
+tested with, about 900 MB, and checks it against a SHA-256 pinned in the script. That build is unofficial:
+read the script, and upstream's warnings, before you trust it.
 
 ```sh
+sh tools/install-toolchain.sh
 cargo install --path .
 cargo rattle doctor
 cd examples/adder-demo
@@ -119,6 +122,9 @@ Be clear about this before relying on anything built here:
 cargo test                        # unit tests, no toolchain needed
 cargo test -- --include-ignored   # also the end-to-end tests, which need a Rattle toolchain
 ```
+
+CI runs both on every push. A tag `vX.Y.Z` that matches the version in `Cargo.toml` publishes to crates.io
+and creates the GitHub release.
 
 ## License
 

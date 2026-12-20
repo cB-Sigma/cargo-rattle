@@ -11,8 +11,10 @@
 
 use std::fmt::Write;
 
-const SCALARS: &[&str] =
-    &["u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64", "bool"];
+const SCALARS: &[&str] = &[
+    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32",
+    "f64", "bool",
+];
 
 #[derive(Debug, PartialEq)]
 pub struct Export {
@@ -45,13 +47,28 @@ pub fn scan(source: &str) -> Found {
     while let Some(at) = source[from..].find(marker).map(|it| it + from) {
         from = at + marker.len();
         let (docs, attributes) = lines_above(source, at);
-        let Some(symbol_of) = exported_as(&attributes) else { continue };
+        let Some(symbol_of) = exported_as(&attributes) else {
+            continue;
+        };
         let rest = &source[from..];
-        let name: String = rest.chars().take_while(|it| it.is_alphanumeric() || *it == '_').collect();
+        let name: String = rest
+            .chars()
+            .take_while(|it| it.is_alphanumeric() || *it == '_')
+            .collect();
         let symbol = symbol_of.unwrap_or_else(|| name.clone());
         match signature(&rest[name.len()..]) {
-            Ok((params, result, requires, ensures)) => found.exports.push(Export { symbol, docs, params, result, requires, ensures }),
-            Err(reason) => found.skipped.push(Skipped { name: symbol, reason }),
+            Ok((params, result, requires, ensures)) => found.exports.push(Export {
+                symbol,
+                docs,
+                params,
+                result,
+                requires,
+                ensures,
+            }),
+            Err(reason) => found.skipped.push(Skipped {
+                name: symbol,
+                reason,
+            }),
         }
     }
     found
@@ -83,14 +100,22 @@ fn exported_as(attributes: &[String]) -> Option<Option<String>> {
         if inner == "#[unsafe(no_mangle)]" {
             return Some(None);
         }
-        if let Some(name) = inner.strip_prefix("#[unsafe(export_name=\"").and_then(|it| it.strip_suffix("\")]")) {
+        if let Some(name) = inner
+            .strip_prefix("#[unsafe(export_name=\"")
+            .and_then(|it| it.strip_suffix("\")]"))
+        {
             return Some(Some(name.to_owned()));
         }
     }
     None
 }
 
-type Signature = (Vec<(String, String)>, Option<String>, Vec<String>, Vec<String>);
+type Signature = (
+    Vec<(String, String)>,
+    Option<String>,
+    Vec<String>,
+    Vec<String>,
+);
 
 /// Reads from just after a function's name to the start of its body.
 fn signature(rest: &str) -> Result<Signature, String> {
@@ -101,7 +126,9 @@ fn signature(rest: &str) -> Result<Signature, String> {
     let close = matching(rest, '(', ')').ok_or("its parameter list doesn't end")?;
     let mut params = Vec::new();
     for param in split_top_level(&rest[1..close]) {
-        let (name, kind) = param.split_once(':').ok_or(format!("the parameter `{param}` has no type"))?;
+        let (name, kind) = param
+            .split_once(':')
+            .ok_or(format!("the parameter `{param}` has no type"))?;
         let name = name.trim().trim_start_matches("mut ").trim();
         if name.is_empty() || !name.chars().all(|it| it.is_alphanumeric() || it == '_') {
             return Err(format!("the parameter `{}` is a pattern", param.trim()));
@@ -112,21 +139,32 @@ fn signature(rest: &str) -> Result<Signature, String> {
     let mut rest = rest[close + 1..].trim_start();
     let mut result = None;
     if let Some(after) = rest.strip_prefix("->") {
-        let end = after.find(['{', '\n']).ok_or("its result type doesn't end")?;
-        let kind = after[..end].trim().trim_end_matches("requires").trim_end_matches("ensures").trim();
+        let end = after
+            .find(['{', '\n'])
+            .ok_or("its result type doesn't end")?;
+        let kind = after[..end]
+            .trim()
+            .trim_end_matches("requires")
+            .trim_end_matches("ensures")
+            .trim();
         if kind != "()" {
             result = Some(supported(kind)?);
         }
         rest = after[end..].trim_start();
         // A clause can follow the type on the same line.
-        if after[..end].trim_end().ends_with("requires") || after[..end].trim_end().ends_with("ensures") {
+        if after[..end].trim_end().ends_with("requires")
+            || after[..end].trim_end().ends_with("ensures")
+        {
             return Err("a clause is on the line of its result type".to_owned());
         }
     }
 
     let (mut requires, mut ensures) = (Vec::new(), Vec::new());
     loop {
-        let word: String = rest.chars().take_while(|it| it.is_alphanumeric() || *it == '_' || *it == '*').collect();
+        let word: String = rest
+            .chars()
+            .take_while(|it| it.is_alphanumeric() || *it == '_' || *it == '*')
+            .collect();
         let clauses = match word.as_str() {
             "requires" => &mut requires,
             "ensures" => &mut ensures,
@@ -134,8 +172,17 @@ fn signature(rest: &str) -> Result<Signature, String> {
             other => return Err(format!("it has a `{other}` clause")),
         };
         let after = rest[word.len()..].trim_start();
-        let close = after.starts_with('{').then(|| matching(after, '{', '}')).flatten().ok_or("a clause doesn't end")?;
-        clauses.push(after[1..close].split_whitespace().collect::<Vec<_>>().join(" "));
+        let close = after
+            .starts_with('{')
+            .then(|| matching(after, '{', '}'))
+            .flatten()
+            .ok_or("a clause doesn't end")?;
+        clauses.push(
+            after[1..close]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
         rest = after[close + 1..].trim_start();
     }
     Ok((params, result, requires, ensures))
@@ -144,8 +191,15 @@ fn signature(rest: &str) -> Result<Signature, String> {
 /// A type that a wrapper can pass as it is: a number, a `bool`, or a raw pointer to one.
 fn supported(kind: &str) -> Result<String, String> {
     let kind = kind.split_whitespace().collect::<Vec<_>>().join(" ");
-    let pointee = kind.strip_prefix("*const ").or_else(|| kind.strip_prefix("*mut ")).unwrap_or(&kind);
-    if SCALARS.contains(&pointee) { Ok(kind) } else { Err(format!("the type `{kind}` isn't supported yet")) }
+    let pointee = kind
+        .strip_prefix("*const ")
+        .or_else(|| kind.strip_prefix("*mut "))
+        .unwrap_or(&kind);
+    if SCALARS.contains(&pointee) {
+        Ok(kind)
+    } else {
+        Err(format!("the type `{kind}` isn't supported yet"))
+    }
 }
 
 /// The index of the bracket that closes the one at the start of `text`.
@@ -178,19 +232,41 @@ fn split_top_level(list: &str) -> Vec<&str> {
         }
     }
     parts.push(&list[start..]);
-    parts.into_iter().filter(|it| !it.trim().is_empty()).collect()
+    parts
+        .into_iter()
+        .filter(|it| !it.trim().is_empty())
+        .collect()
 }
 
 /// The Rust source of the bindings, for `include!`.
 pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
     let mut out = String::new();
-    let state = if proved { "Its proofs were checked" } else { "Its proofs were NOT checked" };
-    writeln!(out, "// Written by cargo-rattle for the Rattle crate `{crate_name}`. {state} in this build.").unwrap();
-    writeln!(out, "// No theorem covers the Rust code that calls these functions.\n").unwrap();
+    let state = if proved {
+        "Its proofs were checked"
+    } else {
+        "Its proofs were NOT checked"
+    };
+    writeln!(
+        out,
+        "// Written by cargo-rattle for the Rattle crate `{crate_name}`. {state} in this build."
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "// No theorem covers the Rust code that calls these functions.\n"
+    )
+    .unwrap();
     writeln!(out, "mod {crate_name}_raw {{").unwrap();
     writeln!(out, "    unsafe extern \"C\" {{").unwrap();
     for export in exports {
-        writeln!(out, "        pub fn {}({}){};", export.symbol, params(export), result(export)).unwrap();
+        writeln!(
+            out,
+            "        pub fn {}({}){};",
+            export.symbol,
+            params(export),
+            result(export)
+        )
+        .unwrap();
     }
     writeln!(out, "    }}\n}}").unwrap();
 
@@ -199,7 +275,12 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
         for doc in &export.docs {
             writeln!(out, "///{}{doc}", if doc.is_empty() { "" } else { " " }).unwrap();
         }
-        let has_pointer = export.params.iter().map(|(_, kind)| kind).chain(&export.result).any(|kind| kind.starts_with('*'));
+        let has_pointer = export
+            .params
+            .iter()
+            .map(|(_, kind)| kind)
+            .chain(&export.result)
+            .any(|kind| kind.starts_with('*'));
         let is_unsafe = has_pointer || !export.requires.is_empty();
         if !export.docs.is_empty() && (is_unsafe || !export.ensures.is_empty()) {
             writeln!(out, "///").unwrap();
@@ -207,7 +288,11 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
         if is_unsafe {
             writeln!(out, "/// # Safety\n///").unwrap();
             if export.requires.is_empty() {
-                writeln!(out, "/// Each pointer has to be valid for what the Rattle function does with it.").unwrap();
+                writeln!(
+                    out,
+                    "/// Each pointer has to be valid for what the Rattle function does with it."
+                )
+                .unwrap();
             } else {
                 writeln!(out, "/// The caller has to meet the Rattle contract's `requires`, which nothing checks here:").unwrap();
                 clauses(&mut out, &export.requires);
@@ -217,13 +302,39 @@ pub fn render(crate_name: &str, proved: bool, exports: &[Export]) -> String {
             }
         }
         if !export.ensures.is_empty() {
-            writeln!(out, "/// The Rattle contract's `ensures`{}:", if proved { ", which Rattle proved" } else { ", NOT proved in this build" }).unwrap();
+            writeln!(
+                out,
+                "/// The Rattle contract's `ensures`{}:",
+                if proved {
+                    ", which Rattle proved"
+                } else {
+                    ", NOT proved in this build"
+                }
+            )
+            .unwrap();
             clauses(&mut out, &export.ensures);
         }
-        let names: Vec<_> = export.params.iter().map(|(name, _)| name.as_str()).collect();
+        let names: Vec<_> = export
+            .params
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
         let keyword = if is_unsafe { "unsafe " } else { "" };
-        writeln!(out, "pub {keyword}fn {}({}){} {{", export.symbol, params(export), result(export)).unwrap();
-        writeln!(out, "    unsafe {{ {crate_name}_raw::{}({}) }}\n}}", export.symbol, names.join(", ")).unwrap();
+        writeln!(
+            out,
+            "pub {keyword}fn {}({}){} {{",
+            export.symbol,
+            params(export),
+            result(export)
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "    unsafe {{ {crate_name}_raw::{}({}) }}\n}}",
+            export.symbol,
+            names.join(", ")
+        )
+        .unwrap();
     }
     out
 }
@@ -237,11 +348,20 @@ fn clauses(out: &mut String, all: &[String]) {
 }
 
 fn params(export: &Export) -> String {
-    export.params.iter().map(|(name, kind)| format!("{name}: {kind}")).collect::<Vec<_>>().join(", ")
+    export
+        .params
+        .iter()
+        .map(|(name, kind)| format!("{name}: {kind}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn result(export: &Export) -> String {
-    export.result.as_ref().map(|kind| format!(" -> {kind}")).unwrap_or_default()
+    export
+        .result
+        .as_ref()
+        .map(|kind| format!(" -> {kind}"))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -304,10 +424,19 @@ unsafe extern "C" {
         assert_eq!(exact.requires, ["a + b < 2 ^ 32"]);
         assert_eq!(exact.ensures, ["result ≡ a + b"]);
 
-        assert_eq!(found.exports[2].params, [pair("to", "*mut u8"), pair("count", "usize")]);
+        assert_eq!(
+            found.exports[2].params,
+            [pair("to", "*mut u8"), pair("count", "usize")]
+        );
         assert_eq!(found.exports[2].result, None);
 
-        assert_eq!(found.skipped, [Skipped { name: "area".to_owned(), reason: "the type `Size` isn't supported yet".to_owned() }]);
+        assert_eq!(
+            found.skipped,
+            [Skipped {
+                name: "area".to_owned(),
+                reason: "the type `Size` isn't supported yet".to_owned()
+            }]
+        );
     }
 
     #[test]
@@ -323,9 +452,13 @@ unsafe extern "C" {
 
     #[test]
     fn leaves_out_what_it_cannot_read() {
-        let generic = "#[unsafe(no_mangle)]\npub extern \"C\" fn pick<'a>(a: &'a u32) -> u32 { 0 }\n";
+        let generic =
+            "#[unsafe(no_mangle)]\npub extern \"C\" fn pick<'a>(a: &'a u32) -> u32 { 0 }\n";
         assert_eq!(scan(generic).skipped[0].reason, "it is generic");
         let pattern = "#[unsafe(no_mangle)]\npub extern \"C\" fn sum((a, b): Pair) -> u32 { 0 }\n";
-        assert!(scan(pattern).skipped[0].reason.contains("has no type") || scan(pattern).skipped[0].reason.contains("pattern"));
+        assert!(
+            scan(pattern).skipped[0].reason.contains("has no type")
+                || scan(pattern).skipped[0].reason.contains("pattern")
+        );
     }
 }

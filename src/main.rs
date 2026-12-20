@@ -91,14 +91,27 @@ fn build(args: &[String]) -> Result<(), String> {
     }
     // A build script's standard output is Cargo's, so the result goes to standard error.
     if built.proved {
-        eprintln!("result: PROOFS CHECKED for `{}`. No theorem covers the code that calls it.", built.name);
+        eprintln!(
+            "result: PROOFS CHECKED for `{}`. No theorem covers the code that calls it.",
+            built.name
+        );
     } else {
-        eprintln!("result: BUILT WITHOUT PROOFS. `{}` has no guarantees.", built.name);
+        eprintln!(
+            "result: BUILT WITHOUT PROOFS. `{}` has no guarantees.",
+            built.name
+        );
     }
     for skipped in &built.skipped {
-        eprintln!("warning: no binding for `{}`: {}", skipped.name, skipped.reason);
+        eprintln!(
+            "warning: no binding for `{}`: {}",
+            skipped.name, skipped.reason
+        );
     }
-    eprintln!("wrote {} and {}", built.library.display(), built.bindings.display());
+    eprintln!(
+        "wrote {} and {}",
+        built.library.display(),
+        built.bindings.display()
+    );
     Ok(())
 }
 
@@ -131,16 +144,36 @@ fn run_checks() -> Vec<Check> {
             ok: cfg!(all(target_arch = "x86_64", target_os = "linux")),
             detail: format!("{}-{}", env::consts::ARCH, env::consts::OS),
         },
-        Check { name: "avx2", ok: has_avx2(), detail: "required by the Rattle compiler".into() },
+        Check {
+            name: "avx2",
+            ok: has_avx2(),
+            detail: "required by the Rattle compiler".into(),
+        },
     ];
     checks.push(match Toolchain::find() {
-        Ok(toolchain) => Check { name: "rattle", ok: true, detail: toolchain.rattle.display().to_string() },
-        Err(error) => Check { name: "rattle", ok: false, detail: format!("{error} (set RATTLE_HOME, or install into ~/.rattle)") },
+        Ok(toolchain) => Check {
+            name: "rattle",
+            ok: true,
+            detail: toolchain.rattle.display().to_string(),
+        },
+        Err(error) => Check {
+            name: "rattle",
+            ok: false,
+            detail: format!("{error} (set RATTLE_HOME, or install into ~/.rattle)"),
+        },
     });
     for name in ["cc", "rustc"] {
         checks.push(match toolchain::find_on_path(name) {
-            Some(path) => Check { name, ok: true, detail: path.display().to_string() },
-            None => Check { name, ok: false, detail: "not found on PATH".into() },
+            Some(path) => Check {
+                name,
+                ok: true,
+                detail: path.display().to_string(),
+            },
+            None => Check {
+                name,
+                ok: false,
+                detail: "not found on PATH".into(),
+            },
         });
     }
     checks

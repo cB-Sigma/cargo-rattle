@@ -13,7 +13,13 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn build(crate_dir: &Path, out_dir: &Path) -> Output {
-    Command::new(TOOL).arg("build").arg("--out-dir").arg(out_dir).arg(crate_dir).output().unwrap()
+    Command::new(TOOL)
+        .arg("build")
+        .arg("--out-dir")
+        .arg(out_dir)
+        .arg(crate_dir)
+        .output()
+        .unwrap()
 }
 
 #[test]
@@ -27,8 +33,15 @@ fn the_demo_runs_what_rattle_proved() {
         .env("CARGO_RATTLE", TOOL)
         .output()
         .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "2 + 3 = 5\nu32::MAX + 7 saturates to 4294967295\n40 + 2 = 42\n");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "2 + 3 = 5\nu32::MAX + 7 saturates to 4294967295\n40 + 2 = 42\n"
+    );
 }
 
 #[test]
@@ -38,12 +51,20 @@ fn a_crate_whose_proof_fails_is_not_built() {
     let broken = scratch("broken_adder");
     fs::create_dir_all(broken.join("src")).unwrap();
     fs::create_dir_all(broken.join("proofs")).unwrap();
-    fs::copy(adder.join("proofs/Lib.antt"), broken.join("proofs/Lib.antt")).unwrap();
+    fs::copy(
+        adder.join("proofs/Lib.antt"),
+        broken.join("proofs/Lib.antt"),
+    )
+    .unwrap();
     let source = fs::read_to_string(adder.join("src/lib.rt")).unwrap();
     let guard = "if a > u32::MAX - b { u32::MAX } else { add(a, b) }";
     // Without the guard, nothing shows that the sum fits.
     assert!(source.contains(guard));
-    fs::write(broken.join("src/lib.rt"), source.replace(guard, "add(a, b)")).unwrap();
+    fs::write(
+        broken.join("src/lib.rt"),
+        source.replace(guard, "add(a, b)"),
+    )
+    .unwrap();
 
     let out_dir = scratch("broken-out");
     let output = build(&broken, &out_dir);

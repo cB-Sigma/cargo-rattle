@@ -33,7 +33,8 @@ impl Toolchain {
         }
         let steps = home.join("toolchain").join("steps");
         let layout = steps.join("layout");
-        let text = fs::read_to_string(&layout).map_err(|error| format!("can't read {}: {error}", layout.display()))?;
+        let text = fs::read_to_string(&layout)
+            .map_err(|error| format!("can't read {}: {error}", layout.display()))?;
         let value = |key: &str| {
             text.lines()
                 .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
@@ -55,9 +56,17 @@ impl Toolchain {
     }
 
     /// The words of a step's argument list, with the crate's own values filled in.
-    pub fn step_words(&self, step: &str, name: &str, out: &str, root: &str, extra: &[String]) -> Result<Vec<String>, String> {
+    pub fn step_words(
+        &self,
+        step: &str,
+        name: &str,
+        out: &str,
+        root: &str,
+        extra: &[String],
+    ) -> Result<Vec<String>, String> {
         let file = self.steps.join(format!("{step}.args"));
-        let text = fs::read_to_string(&file).map_err(|error| format!("can't read {}: {error}", file.display()))?;
+        let text = fs::read_to_string(&file)
+            .map_err(|error| format!("can't read {}: {error}", file.display()))?;
         Ok(fill(&text, name, out, root, extra))
     }
 }
@@ -68,7 +77,11 @@ fn fill(template: &str, name: &str, out: &str, root: &str, extra: &[String]) -> 
         if line == "@EXTRA@" {
             words.extend(extra.iter().cloned());
         } else {
-            words.push(line.replace("@NAME@", name).replace("@OUT@", out).replace("@ROOT@", root));
+            words.push(
+                line.replace("@NAME@", name)
+                    .replace("@OUT@", out)
+                    .replace("@ROOT@", root),
+            );
         }
     }
     words
@@ -83,12 +96,16 @@ pub fn home() -> Option<PathBuf> {
 
 pub fn find_on_path(tool: &str) -> Option<PathBuf> {
     let path = env::var_os("PATH")?;
-    env::split_paths(&path).map(|dir| dir.join(tool)).find(|candidate| is_executable(candidate))
+    env::split_paths(&path)
+        .map(|dir| dir.join(tool))
+        .find(|candidate| is_executable(candidate))
 }
 
 pub fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    path.metadata().map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0).unwrap_or(false)
+    path.metadata()
+        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -104,11 +121,29 @@ mod tests {
 
     #[test]
     fn fills_a_template_and_puts_the_extra_words_in_place() {
-        let extra = ["--antt".to_owned(), "Lib.antt=/c/proofs/Lib.antt".to_owned()];
-        let words = fill("theorem\n--crate-name\n@NAME@\n--output\n@OUT@.theorem\n@EXTRA@\n@ROOT@\n", "adder", "/o/adder", "/c/src/lib.rt", &extra);
+        let extra = [
+            "--antt".to_owned(),
+            "Lib.antt=/c/proofs/Lib.antt".to_owned(),
+        ];
+        let words = fill(
+            "theorem\n--crate-name\n@NAME@\n--output\n@OUT@.theorem\n@EXTRA@\n@ROOT@\n",
+            "adder",
+            "/o/adder",
+            "/c/src/lib.rt",
+            &extra,
+        );
         assert_eq!(
             words,
-            ["theorem", "--crate-name", "adder", "--output", "/o/adder.theorem", "--antt", "Lib.antt=/c/proofs/Lib.antt", "/c/src/lib.rt"]
+            [
+                "theorem",
+                "--crate-name",
+                "adder",
+                "--output",
+                "/o/adder.theorem",
+                "--antt",
+                "Lib.antt=/c/proofs/Lib.antt",
+                "/c/src/lib.rt"
+            ]
         );
     }
 
@@ -117,7 +152,11 @@ mod tests {
         let home = scratch("toolchain");
         fs::create_dir_all(home.join("bin")).unwrap();
         fs::create_dir_all(home.join("toolchain/steps")).unwrap();
-        fs::write(home.join("toolchain/steps/layout"), "BIN=out/bin\nLIBRARY=core,os,std\nDEPS=core,std\n").unwrap();
+        fs::write(
+            home.join("toolchain/steps/layout"),
+            "BIN=out/bin\nLIBRARY=core,os,std\nDEPS=core,std\n",
+        )
+        .unwrap();
         let rattle = home.join("bin/rattle");
         fs::write(&rattle, "").unwrap();
 
@@ -127,7 +166,10 @@ mod tests {
         fs::set_permissions(&rattle, fs::Permissions::from_mode(0o755)).unwrap();
         let toolchain = Toolchain::at(&home).unwrap();
         assert_eq!(toolchain.library, ["core", "os", "std"]);
-        assert_eq!(toolchain.library_file("core", "rtg"), "out/bin/library/core/core.rtg");
+        assert_eq!(
+            toolchain.library_file("core", "rtg"),
+            "out/bin/library/core/core.rtg"
+        );
         fs::remove_dir_all(&home).unwrap();
     }
 }
