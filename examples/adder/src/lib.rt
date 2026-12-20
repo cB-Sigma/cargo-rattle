@@ -1,0 +1,21 @@
+//! A tiny library for a Rust `main`.
+
+use std::alloc::Heap;
+
+// Only a crate with `main` gets the default allocator, so a library that uses `std` marks one.
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+/// Adds two numbers. Each caller proves that the sum fits.
+pub fn add(a: u32, b: u32) -> u32
+    requires { a + b < 2 ^ 32 }
+    ensures { result ≡ a + b }
+{
+    a + b
+}
+
+/// What foreign code calls. It can't prove anything, so this checks for it, and saturates.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_add(a: u32, b: u32) -> u32 {
+    if a > u32::MAX - b { u32::MAX } else { add(a, b) }
+}
