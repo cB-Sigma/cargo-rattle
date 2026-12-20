@@ -1,6 +1,6 @@
 [package]
 name = "cargo-rattle"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Use verified Rattle libraries from Rust and Cargo (unofficial, experimental)"
 license = "Apache-2.0"
@@ -10,3 +10,4 @@ keywords = ["rattle", "cargo", "ffi", "verification"]
 categories = ["development-tools::cargo-plugins"]
 
 [dependencies]
+toml = { version = "0.8", default-features = false, features = ["parse"] }

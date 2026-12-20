@@ -1,0 +1,53 @@
+//! Upstream's verified zlib, with functions that foreign code can call.
+//!
+//! `zip::compress` requires that the output has room for the worst case. Foreign code can't prove that, so
+//! these functions check it, and the proofs here show that the check is enough.
+
+use std::alloc::Heap;
+use zip::Error;
+
+ghost { use Rattle.format.specs.Zlib as twin };
+
+// Only a crate with `main` gets the default allocator, so a library that uses `std` marks one.
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+/// What `zlib_decompress` returns for a stream that isn't zlib's.
+const INVALID: usize = usize::MAX;
+
+/// What `zlib_decompress` returns when the data doesn't fit in the output.
+const TOO_SMALL: usize = usize::MAX - 1;
+
+/// The room that `zlib_compress` needs for `len` bytes, or 0 if `len` is too large for any buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn zlib_compress_bound(len: usize) -> usize {
+    if len > usize::MAX / 4 { 0 } else { zip::compress_bound(len) }
+}
+
+/// Writes the stream at the start of `out`, and returns its length. Returns 0, which no stream has, if
+/// `out` is smaller than `zlib_compress_bound` says. Levels run from 0, which only stores, to 10.
+#[unsafe(no_mangle)]
+pub extern "C" fn zlib_compress(data: &[u8], level: u8, out: &mut [u8]) -> usize
+    ensures decodes { 0 < result → twin.decode (take result out.new) ≡ Some data.now }
+{
+    if data.len() > usize::MAX / 4 {
+        return 0;
+    }
+    if out.len() < zip::compress_bound(data.len()) {
+        return 0;
+    }
+    zip::compress(data, level, out)
+}
+
+/// Writes the data at the start of `out`, and returns its length. Returns `usize::MAX` for a stream that
+/// isn't valid, and `usize::MAX - 1` if the data doesn't fit in `out`.
+#[unsafe(no_mangle)]
+pub extern "C" fn zlib_decompress(stream: &[u8], out: &mut [u8]) -> usize
+    ensures decoded { result ≤ length out.new → twin.decode stream.now ≡ Some (take result out.new) }
+{
+    match zip::decompress(stream, out) {
+        Ok(len) => len,
+        Err(Error::Invalid) => INVALID,
+        Err(Error::TooSmall) => TOO_SMALL,
+    }
+}

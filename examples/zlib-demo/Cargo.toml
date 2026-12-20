@@ -1,0 +1,12 @@
+[package]
+name = "zlib-demo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# An independent zlib, to check that the verified one writes and reads the same format.
+flate2 = "1"
+
+# This example is its own workspace, so that the root package doesn't build it.
+[workspace]

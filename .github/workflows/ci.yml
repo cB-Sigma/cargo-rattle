@@ -47,6 +47,10 @@ jobs:
           rustup default stable
       - name: Install the Rattle toolchain (rattleup's unofficial build, pinned by SHA-256)
         run: sh tools/install-toolchain.sh
+      - name: Fetch upstream's zlib sources, for the zlib example
+        run: |
+          sh tools/fetch-zlib-source.sh "$RUNNER_TEMP/rattle-src"
+          echo "RATTLE_SRC=$RUNNER_TEMP/rattle-src" >> "$GITHUB_ENV"
       - name: Doctor
         run: cargo run -- doctor
       - name: Tests, with the ones that prove and run the example

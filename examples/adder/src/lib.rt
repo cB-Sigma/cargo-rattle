@@ -46,3 +46,24 @@ pub extern "C" fn adder_double_all(values: &mut [u32]) {
         *value = value.wrapping_mul(2);
     }
 }
+
+/// What a slice of numbers adds up to. A `#[repr(C)]` struct whose fields are all `pub` crosses by value.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Stats {
+    pub count: usize,
+    pub sum: u64,
+}
+
+/// Counts and adds up a slice.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_stats(values: &[u32]) -> Stats {
+    Stats { count: values.len(), sum: adder_sum(values) }
+}
+
+/// Adds `other` into `into`, wrapping around on overflow. References cross as they are.
+#[unsafe(no_mangle)]
+pub extern "C" fn adder_merge(into: &mut Stats, other: &Stats) {
+    into.count = into.count.wrapping_add(other.count);
+    into.sum = into.sum.wrapping_add(other.sum);
+}

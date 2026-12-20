@@ -1,0 +1,42 @@
+# The crates of upstream's verified zlib, from a checkout of https://github.com/anthropics/rattle.
+# RATTLE_SRC is that checkout's folder. The lists follow each crate's BUILD.bazel, with the `faster` codec.
+deps = ["zip", "format"]
+
+[crates.zip]
+path = "${RATTLE_SRC}/rattle/examples/zlib/zip"
+deps = ["codec", "bytes", "common", "format", "lemmas", "checksum"]
+
+[crates.codec]
+path = "${RATTLE_SRC}/rattle/examples/zlib/variants/faster"
+deps = ["common", "deflate", "inflate"]
+
+[crates.inflate]
+path = "${RATTLE_SRC}/rattle/examples/zlib/inflate"
+deps = ["bytes", "common", "format", "lemmas"]
+
+[crates.deflate]
+path = "${RATTLE_SRC}/rattle/examples/zlib/deflate"
+deps = ["blocks", "bytes", "common", "lemmas"]
+
+[crates.blocks]
+path = "${RATTLE_SRC}/rattle/examples/zlib/blocks"
+deps = ["bytes", "common", "format", "lemmas"]
+
+[crates.common]
+path = "${RATTLE_SRC}/rattle/examples/zlib/common"
+deps = ["bytes", "format", "lemmas"]
+
+[crates.checksum]
+path = "${RATTLE_SRC}/rattle/third_party/adler2/checksum"
+deps = ["format", "lemmas"]
+
+[crates.bytes]
+path = "${RATTLE_SRC}/rattle/examples/zlib/bytes"
+deps = ["format", "lemmas"]
+
+[crates.lemmas]
+path = "${RATTLE_SRC}/rattle/examples/zlib/lemmas"
+deps = ["format"]
+
+[crates.format]
+path = "${RATTLE_SRC}/rattle/examples/zlib/format"
