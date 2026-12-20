@@ -19,7 +19,10 @@ else
 fi
 home=${RATTLE_HOME:-$HOME/.rattle}
 
-if [ -x "$home/bin/rattle" ] && [ "$(cat "$home/.cargo-rattle-release" 2> /dev/null)" = "$release" ]; then
+# rattleup's own installer leaves the upstream commit there, and this script leaves the release's name.
+commit=3237c1496bb7566637d2bacf51c67d8c984d4e56
+if [ -x "$home/bin/rattle" ] && { [ "$(cat "$home/.cargo-rattle-release" 2> /dev/null)" = "$release" ] ||
+  [ "$(cat "$home/UPSTREAM_COMMIT" 2> /dev/null)" = "$commit" ]; }; then
   echo "Rattle $release is already in $home"
   exit 0
 fi
