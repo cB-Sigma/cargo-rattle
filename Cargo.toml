@@ -5,6 +5,7 @@ edition = "2021"
 description = "Use verified Rattle libraries from Rust and Cargo (unofficial, experimental)"
 license = "Apache-2.0"
 readme = "README.md"
+authors = ["Abhinav Gautam"]
 repository = "https://github.com/cB-Sigma/cargo-rattle"
 keywords = ["rattle", "cargo", "ffi", "verification"]
 categories = ["development-tools::cargo-plugins"]
